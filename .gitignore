@@ -1,0 +1,33 @@
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# IDE
+.vscode/
+.idea/
+
+# Qdrant database and generated data
+data/qdrant/
+
+# Large source documents
+data/*.pdf
+data/*.xlsx
+data/*.xls
+data/*.csv
+
+# Model and cache files
+.cache/
+huggingface/
+*.joblib
+
+# Logs
+*.log
