@@ -48,4 +48,4 @@ Observations:
 - Dense retrieval requires improvement.
 
 Next:
-Implement BM25 + Dense Hybrid Retrieval with RRF.
+Implement BM25 + Dense Hybrid Retrieval with RRF.# FinDoc
