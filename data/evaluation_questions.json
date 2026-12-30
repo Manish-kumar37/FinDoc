@@ -1,0 +1,25 @@
+
+[
+  {
+    "question": "What are the financial highlights of Reliance Industries?",
+    "retrieval_query": "Reliance Industries FY 2025-26 consolidated financial performance revenue growth EBITDA profit after tax PAT cash profit financial results",
+    "relevant_pages": [5],
+    "category": "financial_highlights"
+  },
+  {
+    "question": "What was Reliance Industries' consolidated revenue growth?",
+    "retrieval_query": "Reliance Industries FY 2025-26 consolidated revenue growth 9.8 percent year on year revenue performance financial results",
+    "relevant_pages": [5],
+    "category": "revenue_growth"
+  },
+  {
+    "question": "What was Reliance Retail's gross revenue in FY 2025-26?",
+    "relevant_pages": [41],
+    "category": "segment_revenue"
+  },
+  {
+    "question": "What was Reliance Retail's EBITDA?",
+    "relevant_pages": [41],
+    "category": "segment_profitability"
+  }
+]
