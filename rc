@@ -1,0 +1,188 @@
+[1mdiff --git a/src/answer_generator.py b/src/answer_generator.py[m
+[1mindex 52d193f..7c24ba6 100644[m
+[1m--- a/src/answer_generator.py[m
+[1m+++ b/src/answer_generator.py[m
+[36m@@ -1,5 +1,6 @@[m
+[31m-[m
+[32m+[m[32mimport hashlib[m
+ import os[m
+[32m+[m[32mimport json[m
+ [m
+ from groq import Groq[m
+ from dotenv import load_dotenv[m
+[36m@@ -9,6 +10,11 @@[m [mload_dotenv()[m
+ [m
+ [m
+ class AnswerGenerator:[m
+[32m+[m[32m    """[m
+[32m+[m[32m    Generate domain-agnostic answers grounded in retrieved[m
+[32m+[m[32m    document evidence.[m
+[32m+[m[32m    """[m
+[32m+[m
+     def __init__(self):[m
+         api_key = os.getenv("GROQ_API_KEY")[m
+ [m
+[36m@@ -22,74 +28,381 @@[m [mclass AnswerGenerator:[m
+ [m
+         self.model = os.getenv([m
+             "GROQ_MODEL_ID",[m
+[31m-            "openai/gpt-oss-120b"[m
+[32m+[m[32m            "openai/gpt-oss-120b",[m
+         )[m
+ [m
+[32m+[m[32m    @staticmethod[m
+[32m+[m[32m    def _format_location(reference: dict) -> str:[m
+[32m+[m[32m        page = reference.get("page_number")[m
+[32m+[m[32m        sheet = reference.get("sheet_name")[m
+[32m+[m[32m        row = reference.get("row_number")[m
+[32m+[m[32m        start_line = reference.get("start_line")[m
+[32m+[m[32m        end_line = reference.get("end_line")[m
+[32m+[m
+[32m+[m[32m        if page is not None:[m
+[32m+[m[32m            return f"PDF page {page}"[m
+[32m+[m[32m        if sheet is not None and row is not None:[m
+[32m+[m[32m            return f"Sheet '{sheet}', row {row}"[m
+[32m+[m[32m        if sheet is not None:[m
+[32m+[m[32m            return f"Sheet '{sheet}'"[m
+[32m+[m[32m        if row is not None:[m
+[32m+[m[32m            return f"Row {row}"[m
+[32m+[m[32m        if start_line is not None and end_line is not None:[m
+[32m+[m[32m            return f"Lines {start_line}-{end_line}"[m
+[32m+[m[32m        if start_line is not None:[m
+[32m+[m[32m            return f"Line {start_line}"[m
+[32m+[m[32m        return "Location unavailable"[m
+[32m+[m
+[32m+[m
+[32m+[m[32m    @staticmethod[m
+[32m+[m[32m    def _number_lines([m
+[32m+[m[32m        text: str,[m
+[32m+[m[32m        start_line: int | None,[m
+[32m+[m[32m        end_line: int | None,[m
+[32m+[m[32m    ) -> str:[m
+[32m+[m[32m        """Attach original source line numbers to chunk text."""[m
+[32m+[m
+[32m+[m[32m        if not text:[m
+[32m+[m[32m            return ""[m
+[32m+[m
+[32m+[m[32m        if start_line is None:[m
+[32m+[m[32m            return text[m
+[32m+[m
+[32m+[m[32m        lines = text.splitlines()[m
+[32m+[m[32m        numbered = [][m
+[32m+[m
+[32m+[m[32m        for index, line in enumerate(lines):[m
+[32m+[m[32m            line_number = start_line + index[m
+[32m+[m
+[32m+[m[32m            if end_line is not None and line_number > end_line:[m
+[32m+[m[32m                break[m
+[32m+[m
+[32m+[m[32m            numbered.append([m
+[32m+[m[32m                f"{line_number}: {line}"[m
+[32m+[m[32m            )[m
+[32m+[m
+[32m+[m[32m        return "\n".join(numbered)[m
+[32m+[m
+[32m+[m[32m        @staticmethod[m
+[32m+[m[32m    def _stable_evidence_id(reference: dict) -> str:[m
+[32m+[m[32m        """Create a deterministic ID for an original source location."""[m
+[32m+[m
+[32m+[m[32m        identity = "|".join([[m
+[32m+[m[32m            str(reference.get("tenant_id") or ""),[m
+[32m+[m[32m            str(reference.get("document_id") or ""),[m
+[32m+[m[32m            str(reference.get("source") or ""),[m
+[32m+[m[32m            str(reference.get("page_number") or ""),[m
+[32m+[m[32m            str(reference.get("sheet_name") or ""),[m
+[32m+[m[32m            str(reference.get("row_number") or ""),[m
+[32m+[m[32m            str(reference.get("start_line") or ""),[m
+[32m+[m[32m            str(reference.get("end_line") or ""),[m
+[32m+[m[32m        ])[m
+[32m+[m
+[32m+[m[32m        digest = hashlib.sha256([m
+[32m+[m[32m            identity.encode("utf-8")[m
+[32m+[m[32m        ).hexdigest()[:10][m
+[32m+[m
+[32m+[m[32m        return f"E{digest}"[m
+[32m+[m
+[32m+[m[32m    @staticmethod[m
+[32m+[m[32m    def _merge_overlapping_references(references: list) -> list:[m
+[32m+[m[32m        """[m
+[32m+[m[32m        Merge overlapping line references from the same document.[m
+[32m+[m
+[32m+[m[32m        Different documents and non-overlapping references remain separate.[m
+[32m+[m[32m        """[m
+[32m+[m
+[32m+[m[32m        grouped = {}[m
+[32m+[m
+[32m+[m[32m        for reference in references:[m
+[32m+[m[32m            key = ([m
+[32m+[m[32m                reference.get("tenant_id"),[m
+[32m+[m[32m                reference.get("document_id"),[m
+[32m+[m[32m                reference.get("source"),[m
+[32m+[m[32m                reference.get("sheet_name"),[m
+[32m+[m[32m                reference.get("page_number"),[m
+[32m+[m[32m                reference.get("row_number"),[m
+[32m+[m[32m            )[m
+[32m+[m
+[32m+[m[32m            grouped.setdefault(key, []).append(reference)[m
+[32m+[m
+[32m+[m[32m        merged = [][m
+[32m+[m
+[32m+[m[32m        for group in grouped.values():[m
+[32m+[m[32m            group.sort([m
+[32m+[m[32m                key=lambda ref: ([m
+[32m+[m[32m                    ref.get("start_line")[m
+[32m+[m[32m                    if ref.get("start_line") is not None[m
+[32m+[m[32m                    else -1[m
+[32m+[m[32m                )[m
+[32m+[m[32m            )[m
+[32m+[m
+[32m+[m[32m            current = None[m
+[32m+[m
+[32m+[m[32m            for reference in group:[m
+[32m+[m[32m                start = reference.get("start_line")[m
+[32m+[m[32m                end = reference.get("end_line")[m
+[32m+[m
+[32m+[m[32m                # Only merge references with valid line ranges.[m
+[32m+[m[32m                if start is None or end is None:[m
+[32m+[m[32m                    if current is not None:[m
+[32m+[m[32m                        merged.append(current)[m
+[32m+[m[32m                        current = None[m
+[32m+[m
+[32m+[m[32m                    merged.append(reference.copy())[m
+[32m+[m[32m                    continue[m
+[32m+[m
+[32m+[m[32m                if current is None:[m
+[32m+[m[32m                    current = reference.copy()[m
+[32m+[m[32m                    current["_line_map"] = {}[m
+[32m+[m
+[32m+[m[32m                    for line in reference.get([m
+[32m+[m[32m                        "numbered_text", ""[m
+[32m+[m[32m                    ).splitlines():[m
+[32m+[m[32m                        number, separator, content = line.partition(": ")[m
+[32m+[m
+[32m+[m[32m                        if separator and number.isdigit():[m
+[32m+[m[32m                            current["_line_map"][int(number)] = content[m
+[32m+[m
+[32m+[m[32m                    continue[m
+[32m+[m
+[32m+[m[32m                current_end = current.get("end_line")[m
+[32m+[m
+[32m+[m[32m                if start <= current_end:[m
+[32m+[m[32m                    # Merge overlapping line ranges.[m
+[32m+[m[32m                    current["end_line"] = max(current_end, end)[m
+[32m+[m
+[32m+[m[32m                    for line in reference.get([m
+[32m+[m[32m                        "numbered_text", ""[m
+[32m+[m[32m                    ).splitlines():[m
+[32m+[m[32m                        number, separator, content = line.partition(": ")[m
+[32m+[m
+[32m+[m[32m                        if separator and number.isdigit():[m
+[32m+[m[32m                            current["_line_map"][int(number)] = content[m
+[32m+[m
+[32m+[m[32m                else:[m
+[32m+[m[32m                    merged.append(current)[m
+[32m+[m[32m                    current = reference.copy()[m
+[32m+[m[32m                    current["_line_map"] = {}[m
+[32m+[m
+[32m+[m[32m                    for line in reference.get([m
+[32m+

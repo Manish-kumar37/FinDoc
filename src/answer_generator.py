@@ -83,7 +83,7 @@ class AnswerGenerator:
 
         return "\n".join(numbered)
 
-        @staticmethod
+    @staticmethod
     def _stable_evidence_id(reference: dict) -> str:
         """Create a deterministic ID for an original source location."""
 
